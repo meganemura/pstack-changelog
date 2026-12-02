@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Lists the pstack versions that CHANGELOG.md does not have yet.
+#
+# A version starts at the first main commit of cursor/plugins whose
+# pstack/plugin.json carries it. Its changes are the pstack/ commits after the
+# commit that started the previous version, up to and including its own.
+# The script only reads; the entries are written by hand (or by an agent).
+#
+# Usage: bin/pending-versions PLUGINS_CLONE [--since YYYY-MM-DD]
+#   PLUGINS_CLONE  a clone of https://github.com/cursor/plugins at origin/main
+#   --since        with no entry in CHANGELOG.md yet, start at this date
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "$0")/.." && pwd)
+plugins=${1:?usage: bin/pending-versions PLUGINS_CLONE [--since YYYY-MM-DD]}
+since=""
+if [ "${2:-}" = "--since" ]; then since=${3:?--since needs a date}; fi
+manifest=pstack/plugin.json
+
+# The newest version CHANGELOG.md records, from its first "## <version>" line.
+last=""
+if [ -f "$repo_root/CHANGELOG.md" ]; then
+  last=$(grep -m1 -oE '^## [0-9]+\.[0-9]+\.[0-9]+' "$repo_root/CHANGELOG.md" | cut -c4- || true)
+fi
+if [ -z "$last" ] && [ -z "$since" ]; then
+  echo "CHANGELOG.md has no version yet: pass --since YYYY-MM-DD" >&2
+  exit 2
+fi
+
+version_at() {
+  git -C "$plugins" show "$1:$manifest" 2>/dev/null \
+    | grep -m1 '"version"' | sed -E 's/.*"version"[^"]*"([^"]+)".*/\1/'
+}
+
+# Walk main oldest first and keep each commit where the version changes.
+prev_version=""
+prev_commit=""
+starts=()
+while read -r commit; do
+  v=$(version_at "$commit")
+  if [ -n "$v" ] && [ "$v" != "$prev_version" ]; then
+    starts+=("${prev_commit:--} $commit $v")
+    prev_version=$v
+    prev_commit=$commit
+  fi
+done < <(git -C "$plugins" log --first-parent --reverse --format=%H HEAD -- "$manifest")
+
+printing=0
+[ -z "$last" ] && printing=1
+found=0
+for row in "${starts[@]}"; do
+  read -r from to v <<<"$row"
+  if [ "$printing" = 0 ]; then
+    [ "$v" = "$last" ] && printing=1
+    continue
+  fi
+  date=$(git -C "$plugins" log -1 --format=%cs "$to")
+  if [ -n "$since" ] && [ -z "$last" ] && [[ "$date" < "$since" ]]; then continue; fi
+  [ "$from" = - ] && continue
+  found=1
+  echo "=== $v $date"
+  echo "from $from"
+  echo "to   $to"
+  echo "compare https://github.com/cursor/plugins/compare/${from:0:12}...${to:0:12}"
+  git -C "$plugins" log --first-parent --reverse --format='commit %h %cs %s' "$from..$to" -- pstack/
+  echo
+done
+
+if [ "$printing" = 0 ]; then
+  echo "CHANGELOG.md names $last, but no main commit of cursor/plugins starts it" >&2
+  exit 2
+fi
+[ "$found" = 1 ] || echo "no new version"
