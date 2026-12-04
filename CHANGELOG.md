@@ -7,6 +7,19 @@ It starts at the first version after 2026-10-20.
 
 [日本語](CHANGELOG.ja.md)
 
+## 0.15.51 - 2026-12-03
+
+[Commits](https://github.com/cursor/plugins/compare/eb55343ae3a4...aa9d1dfec8a1)
+
+### Added
+
+- `/no-prose`: a new skill that audits agent-facing markdown (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/**`, `.cursor/skills/**`, and architecture docs). It deletes claims that code or checks already enforce, turns other enforceable rules into code, types, lints, or tests, and keeps the remaining prose only if it passes a blinded 3-arm ablation. The poteto-help recipes, the README, and the "Make it yours" guide list it. (#1422)
+- The poteto-help recipes list `/reframe`. (#1422)
+
+### Changed
+
+- poteto-mode's Eval playbook: scale the eval to the change (skip full evals for mechanical fixes). Preregister the tasks, checks, and promote threshold, and run against an unchanged control arm, with a negative-control task and an ablation when they fit. Grade with deterministic checks first, and use a judge from another vendor only when needed. Pairwise judging swaps the A/B order and checks for a bias toward longer answers. Other additions: a baseline pilot, `k >= 2` trials when noise could flip the verdict, transcript checks for adherence and contamination, and blinded pairs for human-read output. (#1422)
+
 ## 0.15.50 - 2026-11-30
 
 [Commits](https://github.com/cursor/plugins/compare/4d5593ed7f5d...eb55343ae3a4)
